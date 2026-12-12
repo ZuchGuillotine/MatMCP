@@ -41,3 +41,14 @@ poetry.lock
 
 # Logs
 *.log
+
+# Research data, local credentials and caches
+.materials-mcp/
+*.sqlite3*
+*.traj
+*.pt
+*.pth
+.env.*
+.pytest_cache/
+.ruff_cache/
+.coverage
