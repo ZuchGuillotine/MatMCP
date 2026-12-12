@@ -157,3 +157,29 @@ class MD(Settings):
 
 
 Job = Annotated[Relax | MD, Field(discriminator="kind")]
+
+
+class ThermalSweep(Inputs):
+    """One comparable NPT series, ready to preview before using a worker."""
+
+    temperatures_k: list[float] = Field(min_length=3, max_length=12)
+    replicas: int = Field(2, ge=2, le=5)
+    first_seed: int = Field(42, ge=0, le=2**32 - 61)
+    steps: int = Field(ge=3, le=100000, strict=True)
+    equilibration_steps: int = Field(ge=1)
+    pressure_gpa: float
+    timestep_fs: float = 1.0
+    sample_every: int = Field(10, ge=1, le=1000)
+    checkpoint: Literal["uma-s-1p2p1", "uma-m-1p1"] = "uma-s-1p2p1"
+
+    def jobs(self) -> list[MD]:
+        if len(self.temperatures_k) != len(set(self.temperatures_k)):
+            raise ValueError("List each temperature once and set replicas separately")
+        if (self.steps - 1) // self.sample_every <= self.equilibration_steps // self.sample_every:
+            raise ValueError("Include at least two production samples per run")
+        params = self.model_dump(exclude={"temperatures_k", "replicas", "first_seed"})
+        return [
+            MD(ensemble="npt", temp_k=temp, seed=self.first_seed + i * self.replicas + j, **params)
+            for i, temp in enumerate(self.temperatures_k)
+            for j in range(self.replicas)
+        ]

@@ -36,9 +36,6 @@ ENV/
 .DS_Store
 Thumbs.db
 
-# Poetry
-poetry.lock
-
 # Logs
 *.log
 
@@ -52,3 +49,4 @@ poetry.lock
 .pytest_cache/
 .ruff_cache/
 .coverage
+.worker-venv/

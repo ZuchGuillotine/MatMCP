@@ -17,6 +17,7 @@ jobs:
       - run: python -c 'import ase'
       - run: ruff check .
       - run: python -m pytest -q
+      - run: python examples/offline_demo.py
       - name: Check public provider contracts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true

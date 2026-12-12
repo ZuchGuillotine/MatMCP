@@ -27,12 +27,14 @@ def modify(source: Crystal, edit: Modification) -> Crystal:
             adsorbates=[i * n + j for i in range(len(translations)) for j in source.adsorbates],
         )
     if isinstance(edit, Slab):
-        from ase.build import surface
-
         if source.slab or math.gcd(*edit.miller) != 1:
             raise ValueError("Use a bulk cell and nonzero coprime Miller indices")
         if n * edit.layers > MAX_SITES:
             raise ValueError("Slab exceeds site limit")
+        try:
+            from ase.build import surface
+        except ImportError as exc:
+            raise ValueError("Install the ase extra in the server environment for slabs") from exc
         result = surface(
             source.atoms(), edit.miller, edit.layers, vacuum=edit.vacuum_ang, periodic=True
         )

@@ -12,7 +12,7 @@ from pydantic import Field
 from . import __version__
 from .api import build_filter
 from .gnome import PROFILES, REFERENCE, search
-from .models import MD, Element, Job, JobID, Modification, Relax, Search, StructureID
+from .models import MD, Element, Job, JobID, Modification, Relax, Search, StructureID, ThermalSweep
 from .research import expansion, neutral_defect
 from .simulation.defects import modify
 from .store import Store
@@ -136,6 +136,24 @@ def create_server(store: Store | None = None) -> MCPServer:
         return neutral_defect(
             store, pristine_job_id, defect_job_id, chemical_potentials_ev_per_atom or {}, reference
         )
+
+    @mcp.tool()
+    def thermal_expansion_sweep(
+        structure_id: StructureID, plan: ThermalSweep, submit: bool = False
+    ) -> dict[str, Any]:
+        """Preview replicated hydrostatic NPT runs and atom-step cost. Set submit=true
+        to queue the entire plan. Feed job_ids to estimate_thermal_expansion after completion.
+        """
+        specs = plan.jobs()
+        jobs = store.submit_many(structure_id, specs, preview=not submit)
+        return {
+            "plan": plan.model_dump(),
+            "structure_id": structure_id,
+            "state": "queued" if submit else "preview",
+            "runs": len(jobs),
+            "max_atom_steps": sum(j["max_atom_steps"] for j in jobs),
+            "job_ids": [j["job_id"] for j in jobs] if submit else [],
+        }
 
     @mcp.tool()
     def estimate_thermal_expansion(

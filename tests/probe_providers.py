@@ -4,7 +4,7 @@ import asyncio
 import tempfile
 from pathlib import Path
 
-from materials_mcp.gnome import search
+from materials_mcp.gnome import PROFILES, search
 from materials_mcp.models import Search
 from materials_mcp.store import Store
 
@@ -27,6 +27,12 @@ async def probe():
         print("Materials Project status", result["materials_project"]["status"])
         if result["materials_project"]["status"] != "formula_only":
             raise RuntimeError("MP did not return an OPTIMADE collection")
+        for name in ("refractory", "oxide_coating"):
+            query = Search(**PROFILES[name]["query"], limit=2)
+            page = await search(Store(Path(temp)), query)
+            print(name, "accepted", len(page["candidates"]), "rejected", len(page["rejected"]))
+            if not page["candidates"]:
+                raise RuntimeError(f"Review the {name} query and provider fields")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,18 @@ All notable changes to the Materials MCP project will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## Unreleased
+
+## 0.2.0 — 2026-12-12
+
+- Replace the initialization-only endpoint with MCP tools and resources over HTTP and stdio.
+- Add typed OPTIMADE retrieval, provenance-preserving structure edits and local import and export.
+- Queue UMA/ASE relaxation and MD work outside the API process.
+- Add matched defect and replicated thermal expansion analyses, examples and CI.
+- Move from Poetry to uv-compatible project metadata with optional ASE and UMA installs.
+- Use Python 3.11–3.14 with 3.12 as the development target.
+
+## Earlier prototype
 
 ### Added
 - Initial project setup with Poetry dependency management
@@ -29,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 - Added `.gitignore` to prevent sensitive files from being committed
 
-## [0.1.0] - 2024-03-19
+## 0.1.0 - 2024-03-19
 
 ### Added
 - Initial project structure
@@ -40,6 +51,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `fastapi>=0.110.0`
   - `uvicorn>=0.27.1`
   - `pydantic>=2.6.3`
-
-[Unreleased]: https://github.com/ZuchGuillotine/MatMCP/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/ZuchGuillotine/MatMCP/releases/tag/v0.1.0 

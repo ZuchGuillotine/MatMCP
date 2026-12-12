@@ -77,37 +77,42 @@ class Store:
         }
 
     def submit(self, sid: str, spec: Job) -> dict:
+        return self.submit_many(sid, [spec])[0]
+
+    def submit_many(self, sid: str, specs: list[Job], *, preview=False) -> list[dict]:
         crystal, _ = self.load(sid)
-        if crystal.slab != (spec.task != "omat"):
-            raise ValueError("Use omat for bulk, oc20/oc22/oc25 with fixed cell for slabs")
-        if isinstance(spec, MD) and len(crystal.symbols) < 2:
-            raise ValueError("Build a supercell before MD")
-        steps = spec.max_steps if isinstance(spec, Relax) else spec.steps
-        jid = "j_" + uuid.uuid4().hex
+        jobs = []
+        for spec in specs:
+            if crystal.slab != (spec.task != "omat"):
+                raise ValueError("Use omat for bulk, oc20/oc22/oc25 with fixed cell for slabs")
+            if isinstance(spec, MD) and len(crystal.symbols) < 2:
+                raise ValueError("Build a supercell before MD")
+            steps = spec.max_steps if isinstance(spec, Relax) else spec.steps
+            jobs.append({"max_atom_steps": len(crystal.symbols) * steps})
+        if preview:
+            return jobs
         now = time.time()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT count(*) FROM jobs WHERE state='queued'").fetchone()[0] >= 100:
-                raise ValueError("Queue full (100 waiting jobs)")
-            db.execute(
-                """INSERT INTO jobs(id,structure_id,spec,state,created,updated)
-                          VALUES(?,?,?,'queued',?,?)""",
-                (jid, sid, spec.model_dump_json(), now, now),
-            )
-        return {
-            "job_id": jid,
-            "state": "queued",
-            "max_atom_steps": len(crystal.symbols) * steps,
-            "poll": "get_job_status",
-            "worker_required": True,
-        }
+            waiting = db.execute("SELECT count(*) FROM jobs WHERE state='queued'").fetchone()[0]
+            if waiting + len(specs) > 100:
+                raise ValueError("Queue would exceed 100 waiting jobs. No jobs added.")
+            for job, spec in zip(jobs, specs, strict=True):
+                jid = "j_" + uuid.uuid4().hex
+                db.execute(
+                    """INSERT INTO jobs(id,structure_id,spec,state,created,updated)
+                              VALUES(?,?,?,'queued',?,?)""",
+                    (jid, sid, spec.model_dump_json(), now, now),
+                )
+                job.update(job_id=jid, state="queued", poll="get_job_status", worker_required=True)
+        return jobs
 
     def claim(self):
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self.expire(db)
             row = db.execute(
-                "SELECT * FROM jobs WHERE state='queued' ORDER BY created LIMIT 1"
+                "SELECT * FROM jobs WHERE state='queued' ORDER BY created, rowid LIMIT 1"
             ).fetchone()
             if not row:
                 return None

@@ -78,3 +78,38 @@ def test_thermal_sweep(store, sid):
         expansion(store, [*jobs, jobs[0]])
     with pytest.raises(ValueError, match="Vary"):
         expansion(store, [*jobs, run(400, 8, p=1)])
+
+
+def test_sweep_preview_and_atomic_queue(store, sid):
+    import asyncio
+
+    from materials_mcp.server import create_server
+
+    mcp = create_server(store)
+    plan = {
+        "temperatures_k": [300, 500, 700],
+        "pressure_gpa": 0,
+        "steps": 1000,
+        "equilibration_steps": 500,
+    }
+
+    def call(submit):
+        result = asyncio.run(
+            mcp.call_tool(
+                "thermal_expansion_sweep", {"structure_id": sid, "plan": plan, "submit": submit}
+            )
+        )
+        assert not result.is_error
+        return result.structured_content
+
+    preview = call(False)
+    assert preview["max_atom_steps"] == 24000 and preview["job_ids"] == []
+    assert store.claim() is None
+    submitted = call(True)
+    jobs = [store.status(jid) for jid in submitted["job_ids"]]
+    assert len({job["spec"]["seed"] for job in jobs}) == 6
+    assert all(job["state"] == "queued" for job in jobs)
+    with pytest.raises(ValueError, match="No jobs added"):
+        store.submit_many(sid, [Relax()] * 95)
+    with store.connect() as db:
+        assert db.execute("SELECT count(*) FROM jobs").fetchone()[0] == 6
