@@ -22,6 +22,27 @@ def routes(torch, requested: str) -> list[str]:
     return [requested]
 
 
+def preflight() -> dict:
+    """Verify the installed API and device policy without requesting a checkpoint."""
+    from inspect import signature
+
+    import torch
+    from ase.md.langevinbaoab import LangevinBAOAB
+    from fairchem.core import FAIRChemCalculator, pretrained_mlip
+
+    devices = routes(torch, os.environ.get("MATMCP_DEVICE", "auto"))
+    signature(pretrained_mlip.get_predict_unit).bind(
+        "uma-s-1p2p1", device=devices[0], inference_settings="batch"
+    )
+    signature(FAIRChemCalculator).bind(None, task_name="omat")
+    signature(LangevinBAOAB).bind(None, timestep=1, temperature_K=300, rng=42)
+    return {
+        "device_candidates": devices,
+        "packages": {name: version(name) for name in ["ase", "torch", "fairchem-core", "numpy"]},
+        "weights_loaded": False,
+    }
+
+
 def attach(atoms, spec: Job) -> dict:
     import torch
     from fairchem.core import FAIRChemCalculator, pretrained_mlip

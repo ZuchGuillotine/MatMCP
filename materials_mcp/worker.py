@@ -1,6 +1,7 @@
 """Single-job worker. Run independently of the HTTP or stdio server."""
 
 import argparse
+import json
 import logging
 import threading
 import time
@@ -93,8 +94,35 @@ def run_one(store: Store, attach=uma.attach) -> bool:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--once", action="store_true", help="Claim at most one job, then exit")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--once", action="store_true", help="Claim at most one job, then exit")
+    mode.add_argument(
+        "--check", action="store_true", help="Test dependency imports without model downloads"
+    )
+    mode.add_argument(
+        "--smoke",
+        action="store_true",
+        help="Load gated UMA and evaluate a small Al cell without touching the queue",
+    )
     args = parser.parse_args()
+    try:
+        report = uma.preflight()
+    except ImportError as exc:
+        parser.error(f"Missing worker dependency {exc.name}. Install the uma extra.")
+    if args.check or args.smoke:
+        if args.smoke:
+            from ase.build import bulk
+
+            atoms = bulk("Al", "fcc", a=4.05, cubic=True)
+            report["environment"] = uma.attach(atoms, Relax())
+            report["weights_loaded"] = True
+            report["potential_ev"] = float(atoms.get_potential_energy())
+            report["max_force_ev_per_ang"] = float(
+                np.max(np.linalg.norm(atoms.get_forces(), axis=1))
+            )
+            report["stress_ev_per_ang3"] = atoms.get_stress().tolist()
+        print(json.dumps(report, allow_nan=False))
+        return
     store = Store()
     while True:
         worked = run_one(store)

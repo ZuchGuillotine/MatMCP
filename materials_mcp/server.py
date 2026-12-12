@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
@@ -12,7 +12,8 @@ from pydantic import Field
 from . import __version__
 from .api import build_filter
 from .gnome import PROFILES, REFERENCE, search
-from .models import MD, Job, JobID, Modification, Relax, Search, StructureID
+from .models import MD, Element, Job, JobID, Modification, Relax, Search, StructureID
+from .research import expansion, neutral_defect
 from .simulation.defects import modify
 from .store import Store
 from .structures import Crystal
@@ -31,17 +32,17 @@ def create_server(store: Store | None = None) -> MCPServer:
     )
 
     @mcp.tool()
-    def screening_profiles() -> dict:
+    def screening_profiles() -> dict[str, Any]:
         """Editable search recipes, controls and validation steps for three initial applications."""
         return PROFILES
 
     @mcp.tool()
-    def preview_gnome_query(query: Search) -> dict:
+    def preview_gnome_query(query: Search) -> dict[str, Any]:
         """Lint and display a GNoME filter without network requests. Band gaps in eV."""
         return {"filter": build_filter(query), "reference": REFERENCE, "query": query.model_dump()}
 
     @mcp.tool()
-    async def search_gnome_candidates(query: Search) -> dict:
+    async def search_gnome_candidates(query: Search) -> dict[str, Any]:
         """Search and cache ordered crystals. Exact composition checks on MP are optional.
         elements requires all symbols. any_of requires a match from each group. Use offset to page.
         """
@@ -52,7 +53,7 @@ def create_server(store: Store | None = None) -> MCPServer:
         structure_id: StructureID,
         offset: Annotated[int, Field(ge=0)] = 0,
         limit: Annotated[int, Field(ge=0, le=32)] = 0,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Summarize provenance. Set limit above zero for a page of indexed fractional sites."""
         crystal, meta = store.load(structure_id)
         result = {
@@ -72,7 +73,7 @@ def create_server(store: Store | None = None) -> MCPServer:
         return result
 
     @mcp.tool()
-    def modify_structure(structure_id: StructureID, edit: Modification) -> dict:
+    def modify_structure(structure_id: StructureID, edit: Modification) -> dict[str, Any]:
         """Create a child using supercell, vacancy, substitute, frenkel, slab or adsorb.
         Use the current parent's zero-based indices. Slab indices refer to the supplied cell.
         """
@@ -80,7 +81,7 @@ def create_server(store: Store | None = None) -> MCPServer:
         return store.save(modify(parent, edit), {"parent": structure_id, "edit": edit.model_dump()})
 
     @mcp.tool()
-    def submit_uma_job(structure_id: StructureID, spec: Job) -> dict:
+    def submit_uma_job(structure_id: StructureID, spec: Job) -> dict[str, Any]:
         """Queue kind=relax or kind=md. Use omat for bulk. Fixed-cell slab relaxation uses oc20/oc22/oc25.
         NPT requires an explicit pressure_gpa. Use get_job_status on the returned job_id.
         """
@@ -93,7 +94,7 @@ def create_server(store: Store | None = None) -> MCPServer:
         fmax: float = 0.02,
         relax_cell: bool = True,
         max_steps: int = 200,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Queue FIRE relaxation. fmax is in eV/Å. Set relax_cell=false for a slab."""
         return store.submit(
             structure_id, Relax(task=task, fmax=fmax, relax_cell=relax_cell, max_steps=max_steps)
@@ -106,21 +107,44 @@ def create_server(store: Store | None = None) -> MCPServer:
         steps: int,
         timestep_fs: float = 1.0,
         seed: int = 42,
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Queue a bulk NVT screen. For NPT or equilibration settings use submit_uma_job."""
         return store.submit(
             structure_id, MD(temp_k=temp_k, steps=steps, timestep_fs=timestep_fs, seed=seed)
         )
 
     @mcp.tool()
-    def get_job_status(job_id: JobID) -> dict:
+    def get_job_status(job_id: JobID) -> dict[str, Any]:
         """Return state, settings and compact results. Completed does not imply convergence."""
         return store.status(job_id)
 
     @mcp.tool()
-    def cancel_job(job_id: JobID) -> dict:
+    def cancel_job(job_id: JobID) -> dict[str, Any]:
         """Cancel a queued job or request cooperative stop between simulation steps."""
         return store.cancel(job_id)
+
+    @mcp.tool()
+    def compare_neutral_defect(
+        pristine_job_id: JobID,
+        defect_job_id: JobID,
+        chemical_potentials_ev_per_atom: dict[Element, float] | None = None,
+        reference: str | None = None,
+    ) -> dict[str, Any]:
+        """Compare matched fixed-cell relaxed bulk jobs. Give reservoir values and reference
+        for each changed element. A Frenkel pair needs no reservoir.
+        """
+        return neutral_defect(
+            store, pristine_job_id, defect_job_id, chemical_potentials_ev_per_atom or {}, reference
+        )
+
+    @mcp.tool()
+    def estimate_thermal_expansion(
+        job_ids: Annotated[list[JobID], Field(min_length=6, max_length=100)],
+    ) -> dict[str, Any]:
+        """Fit volumetric expansion from matched NPT jobs. Use 3+ temperatures, 2+ repeats
+        per temperature, equilibration and a different seed for every run.
+        """
+        return expansion(store, job_ids)
 
     @mcp.resource("materials://structures/{structure_id}/json", mime_type="application/json")
     def geometry(structure_id: str) -> str:
